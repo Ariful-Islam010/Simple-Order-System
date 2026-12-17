@@ -4,6 +4,9 @@ A production-grade full-stack order system built to guarantee **exactly-once ord
 
 > *"Slow network or double-tap? You still get exactly one pair of shoes."*
 
+- **Live Deployment (Azure App Service — East Asia):** https://soleguard-orders-25276.azurewebsites.net
+- **Health Check:** https://soleguard-orders-25276.azurewebsites.net/api/health
+
 ---
 
 ## Architecture: 7-Layer Duplicate-Order Defense
