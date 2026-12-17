@@ -83,9 +83,9 @@ LOCATION="southeastasia"   # fallback: centralindia or eastasia
 PLAN="asp-simple-order-system"
 APP="soleguard-orders-$RANDOM"
 
-# 4. Create Resource Group, App Service Plan (B1 or F1), and Node 22 LTS Web App
+# 4. Create Resource Group, Free App Service Plan (F1), and Node 22 LTS Web App
 az group create --name "$RG" --location "$LOCATION"
-az appservice plan create --name "$PLAN" --resource-group "$RG" --sku B1 --is-linux
+az appservice plan create --name "$PLAN" --resource-group "$RG" --sku F1 --is-linux
 az webapp create --name "$APP" --resource-group "$RG" --plan "$PLAN" --runtime "NODE:22-lts"
 
 # 5. Configure persistent SQLite storage & startup command
