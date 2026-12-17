@@ -1,0 +1,91 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run idempotency & concurrency tests
+        run: npm test
+
+      - name: Build production client & server
+        run: npm run build
+
+      - name: Prepare production deployment bundle
+        run: |
+          mkdir -p release
+          cp -r dist release/dist
+          cp package.json package-lock.json release/
+          cd release
+          npm ci --omit=dev --ignore-scripts
+
+      - name: Upload deployment artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: soleguard-webapp
+          path: release/
+          retention-days: 7
+
+  deploy:
+    name: Deploy to Azure App Service
+    needs: ci
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check Azure deployment configuration
+        id: check_azure
+        env:
+          PUBLISH_PROFILE: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          WEBAPP_NAME: ${{ vars.AZURE_WEBAPP_NAME }}
+        run: |
+          if [ -n "$PUBLISH_PROFILE" ] && [ -n "$WEBAPP_NAME" ]; then
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Azure secrets/variables not configured yet. Add AZURE_WEBAPP_NAME (variable) and AZURE_WEBAPP_PUBLISH_PROFILE (secret) to enable auto-deploy."
+          fi
+
+      - name: Download production deployment bundle
+        if: steps.check_azure.outputs.configured == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: soleguard-webapp
+          path: release
+
+      - name: Deploy to Azure Web App
+        if: steps.check_azure.outputs.configured == 'true'
+        uses: azure/webapps-deploy@v3
+        with:
+          app-name: ${{ vars.AZURE_WEBAPP_NAME }}
+          publish-profile: ${{ secrets.AZURE_WEBAPP_PUBLISH_PROFILE }}
+          package: release
+
+      - name: Verify live /api/health endpoint
+        if: steps.check_azure.outputs.configured == 'true'
+        run: |
+          sleep 10
+          curl --fail --retry 5 --retry-delay 5 "https://${{ vars.AZURE_WEBAPP_NAME }}.azurewebsites.net/api/health"
